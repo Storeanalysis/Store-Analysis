@@ -66,7 +66,7 @@ main{max-width:1440px;margin:28px auto;padding:0 24px}.authwrap{min-height:calc(
    </div>
    <div class="actions"><button id="createUserBtn">Create user</button></div><div id="userMessage" class="msg"></div>
   </div>
-  <div class="panel"><div class="panelhead"><h2>Registered users</h2><button class="secondary" id="reloadUsers">Refresh users</button></div><div class="tablewrap"><table><thead><tr><th>Name</th><th>Email / User ID</th><th>Access level</th><th>Regional Manager</th><th>Area Manager</th><th>Created</th></tr></thead><tbody id="userRows"></tbody></table></div></div>
+  <div class="panel"><div class="panelhead"><h2>Registered users</h2><button class="secondary" id="reloadUsers">Refresh users</button></div><div class="tablewrap"><table><thead><tr><th>Name</th><th>Email / User ID</th><th>Access level</th><th>Regional Manager scope</th><th>Area Manager scope</th><th>Created</th><th>Actions</th></tr></thead><tbody id="userRows"></tbody></table></div></div>
  </section>
  <section id="allocationView" class="hidden"><div class="panel"><div class="panelhead"><h2>Store allocation history</h2><span class="badge">Imported source: Allocation.xlsx</span></div><p class="muted">The original allocation snapshot is retained in Supabase history each time a new allocation import is performed.</p><div class="cards" id="allocationStats"></div><div class="grid"><div class="field"><label>Search store / manager / code</label><input id="allocationSearch" placeholder="Search allocation"></div><div class="field"><label>Region</label><select id="allocationRegion"><option value="">All regions</option></select></div><div class="field"><label>Status</label><select id="allocationStatus"><option value="">All statuses</option></select></div></div><div class="tablewrap"><table><thead><tr><th>Store Code</th><th>Store Name</th><th>Status</th><th>Area Manager (AM)</th><th>Regional Manager (CM/TM/CM)</th><th>Region</th></tr></thead><tbody id="allocationRows"></tbody></table></div></div></section>
 </main>
@@ -198,16 +198,44 @@ renderAssessmentRows()}
 function renderAssessmentRows(){const search=$("searchBox").value.toLowerCase(),filter=$("severityFilter").value;let rows=assessments.filter(a=>(`${a.store_code} ${a.store_name}`.toLowerCase().includes(search))).filter(a=>!filter||(answerMap[a.id]||[]).some(x=>x.answer===filter));$("assessmentRows").innerHTML=rows.map(a=>{let ans=answerMap[a.id]||[],issues=ans.filter(x=>["Critical issue","Major issue","Minor issue"].includes(x.answer)).length;return `<tr><td><b>${esc(a.store_code)}</b><br>${esc(a.store_name)}</td><td>${esc(a.region||"—")}</td><td>${esc(a.assessment_date)}</td><td>${esc(a.assessed_by||"—")}</td><td>${ans.length}/83</td><td><span class="badge">${issues}</span></td><td><button class="secondary" onclick="viewAssessment('${a.id}')">View</button></td></tr>`}).join("")||`<tr><td colspan="7">No assessments found.</td></tr>`}
 window.viewAssessment=async id=>{let a=assessments.find(x=>x.id===id);const {data,error}=await db.from("assessment_answers").select("*").eq("assessment_id",id).order("question_no");if(error){alert(error.message);return}$("detailContent").innerHTML=`<p><b>${esc(a.store_code)} · ${esc(a.store_name)}</b> — ${esc(a.assessment_date)} · ${esc(a.assessed_by)}</p><div class="tablewrap"><table><thead><tr><th>#</th><th>Section / Question</th><th>Answer</th></tr></thead><tbody>${data.map(x=>`<tr><td>${x.question_no}</td><td><b>${esc(x.section)}</b><br>${esc(x.question_text)}</td><td>${esc(x.answer)}</td></tr>`).join("")}</tbody></table></div>`;$("detailPanel").classList.remove("hidden");$("detailPanel").scrollIntoView({behavior:"smooth"})};
 $("closeDetail").onclick=()=>$("detailPanel").classList.add("hidden");$("refreshBtn").onclick=async()=>{await loadStores();await loadAssessments()};$("searchBox").oninput=renderAssessmentRows;$("severityFilter").onchange=renderAssessmentRows;
+let usersById={};
+function userScopeSelect(id,kind,selected,options){
+ const opts=options.map(x=>`<option value="${esc(x)}" ${selected.includes(x)?"selected":""}>${esc(x)}</option>`).join("");
+ return `<select multiple class="multi user-scope" data-user="${id}" data-kind="${kind}" style="min-width:190px;min-height:90px">${opts}</select>`;
+}
 async function loadUsers(){
  if(!canManageUsers())return;
  const {data,error}=await db.from("profiles").select("id,email,full_name,role,regional_manager,area_manager,regional_managers,area_managers,created_at").order("created_at",{ascending:false});
  if(error){console.error(error);msg("userMessage","Could not load users: "+error.message);return}
+ const rmOptions=unique((allStoreCache||stores).map(s=>s.regional_manager));
+ const amOptions=unique((allStoreCache||stores).map(s=>s.area_manager));
+ usersById=Object.fromEntries((data||[]).map(p=>[p.id,p]));
  $("userRows").innerHTML=(data||[]).map(p=>{
   const rms=p.regional_managers?.length?p.regional_managers:(p.regional_manager?[p.regional_manager]:[]);
   const ams=p.area_managers?.length?p.area_managers:(p.area_manager?[p.area_manager]:[]);
-  return `<tr><td>${esc(p.full_name)}</td><td>${esc(p.email||p.id)}</td><td><span class="badge">${esc(p.role)}</span></td><td>${esc(rms.join(", ")||"—")}</td><td>${esc(ams.join(", ")||"—")}</td><td>${p.created_at?new Date(p.created_at).toLocaleDateString():"—"}</td></tr>`;
- }).join("");
+  const self=p.id===user?.id;
+  return `<tr><td>${esc(p.full_name)}</td><td>${esc(p.email||p.id)}</td><td><select class="user-role" data-user="${p.id}" ${self?'disabled title="You cannot change your own Admin role"':''}>${["Admin","OEC","Regional Manager","Area Manager","Viewer"].map(r=>`<option ${p.role===r?'selected':''}>${r}</option>`).join("")}</select></td><td>${userScopeSelect(p.id,"regional",rms,rmOptions)}</td><td>${userScopeSelect(p.id,"area",ams,amOptions)}</td><td>${p.created_at?new Date(p.created_at).toLocaleDateString():"—"}</td><td><button class="secondary save-user-access" data-user="${p.id}" ${self?'disabled':''}>Save changes</button></td></tr>`;
+ }).join("")||`<tr><td colspan="7">No registered users found.</td></tr>`;
 }
+$("userRows").addEventListener("click",async e=>{
+ const btn=e.target.closest(".save-user-access");if(!btn)return;
+ if(!canManageUsers()){msg("userMessage","Only Admin can change user access.");return}
+ const id=btn.dataset.user,p=usersById[id];if(!p||id===user?.id)return;
+ const roleSelect=$("userRows").querySelector(`.user-role[data-user="${id}"]`);
+ const role=roleSelect.value;
+ const regional_managers=vals($("userRows").querySelector(`select[data-user="${id}"][data-kind="regional"]`));
+ const area_managers=vals($("userRows").querySelector(`select[data-user="${id}"][data-kind="area"]`));
+ if(["Regional Manager","Area Manager","Viewer"].includes(role)&&!regional_managers.length&&!area_managers.length){msg("userMessage","Assign at least one Regional Manager or Area Manager scope for this role.");return}
+ btn.disabled=true;btn.textContent="Saving…";
+ try{
+  const {data:{session},error:sessionError}=await db.auth.getSession();
+  if(sessionError||!session)throw new Error("Your session expired. Sign in again.");
+  const response=await fetch(`${SUPABASE_URL}/functions/v1/admin-create-user`,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({action:"update-role",user_id:id,role,regional_managers,area_managers})});
+  const raw=await response.text();let result={};try{result=raw?JSON.parse(raw):{}}catch{result={error:raw}}
+  if(!response.ok||result.error)throw new Error(result.error||`Request failed (${response.status})`);
+  msg("userMessage",`Access updated for ${p.email||p.full_name}.`,true);await loadUsers();
+ }catch(err){console.error(err);msg("userMessage","Could not update access: "+(err?.message||String(err)));btn.disabled=false;btn.textContent="Save changes"}
+});
 $("createUserBtn").onclick=async()=>{
  if(!canManageUsers()){msg("userMessage","Only Admin can create accounts.");return}
  const regional_managers=vals($("newRegional")),area_managers=vals($("newArea"));
