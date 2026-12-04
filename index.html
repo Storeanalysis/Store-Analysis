@@ -43,8 +43,8 @@ main{max-width:1440px;margin:28px auto;padding:0 24px}.authwrap{min-height:calc(
  <section id="formView" class="hidden">
   <div class="panel"><h2>Assessment allocation</h2><p class="muted">Choose the reporting hierarchy. Each selected store will receive its own assessment record.</p>
    <div class="grid">
-    <div class="field"><label>Regional Manager <span class="hint">· multi-select</span></label><div class="actions" style="margin:0 0 6px"><button type="button" class="secondary" id="selectAllRegional">Select all</button><button type="button" class="secondary" id="clearRegional">Clear</button></div><select id="regionalSelect" class="multi" multiple></select></div>
-    <div class="field"><label>Area Manager <span class="hint">· multi-select</span></label><div class="actions" style="margin:0 0 6px"><button type="button" class="secondary" id="selectAllArea">Select all</button><button type="button" class="secondary" id="clearArea">Clear</button></div><select id="areaSelect" class="multi" multiple></select></div>
+    <div class="field"><label>Regional Manager <span class="hint">· multi-select</span></label><div class="actions"><button type="button" class="secondary" id="selectAllRegional">Select all</button><button type="button" class="secondary" id="clearRegional">Clear</button></div><select id="regionalSelect" class="multi" multiple></select></div>
+    <div class="field"><label>Area Manager <span class="hint">· multi-select</span></label><div class="actions"><button type="button" class="secondary" id="selectAllArea">Select all</button><button type="button" class="secondary" id="clearArea">Clear</button></div><select id="areaSelect" class="multi" multiple></select></div>
     <div class="field"><label>Store Code <span class="hint">· multi-select</span></label><select id="storeSelect" class="multi" multiple></select></div>
    </div>
    <div class="grid">
@@ -62,7 +62,7 @@ main{max-width:1440px;margin:28px auto;padding:0 24px}.authwrap{min-height:calc(
    <div class="usergrid">
     <div class="field"><label>Full name *</label><input id="newFullName" placeholder="Full name"></div><div class="field"><label>Email / User ID *</label><input id="newEmail" type="email" placeholder="name@company.com"></div>
     <div class="field"><label>Temporary password *</label><input id="newPassword" type="password" placeholder="Minimum 8 characters"></div><div class="field"><label>Access level *</label><select id="newRole"><option>Admin</option><option>OEC</option><option>Regional Manager</option><option>Area Manager</option><option>Viewer</option></select></div>
-    <div class="field"><label>Regional Manager scope</label><div class="actions" style="margin:0 0 6px"><button type="button" class="secondary" id="selectAllNewRegional">Select all</button><button type="button" class="secondary" id="clearNewRegional">Clear</button></div><select id="newRegional" class="multi" multiple></select><span class="hint">Choose one, several, or all Regional Managers.</span></div><div class="field"><label>Area Manager scope</label><div class="actions" style="margin:0 0 6px"><button type="button" class="secondary" id="selectAllNewArea">Select all</button><button type="button" class="secondary" id="clearNewArea">Clear</button></div><select id="newArea" class="multi" multiple></select><span class="hint">Choose one, several, or all Area Managers.</span></div>
+    <div class="field"><label>Regional Manager scope</label><div class="actions"><button type="button" class="secondary" id="selectAllNewRegional">Select all</button><button type="button" class="secondary" id="clearNewRegional">Clear</button></div><select id="newRegional" class="multi" multiple></select><span class="hint">Select one, several or all Regional Managers.</span></div><div class="field"><label>Area Manager scope</label><div class="actions"><button type="button" class="secondary" id="selectAllNewArea">Select all</button><button type="button" class="secondary" id="clearNewArea">Clear</button></div><select id="newArea" class="multi" multiple></select><span class="hint">Select one, several or all Area Managers.</span></div>
    </div>
    <div class="actions"><button id="createUserBtn">Create user</button></div><div id="userMessage" class="msg"></div>
   </div>
@@ -84,17 +84,30 @@ function vals(sel){return [...sel.selectedOptions].map(o=>o.value)}
 function role(){return profile?.role||"Viewer"}
 function isAdmin(){return role()==="Admin"}
 function canAssess(){return ["Admin","OEC","Regional Manager","Area Manager"].includes(role())}
+function canViewAllStores(){return ["Admin","OEC"].includes(role())}
+function canManageUsers(){return isAdmin()}
+function canViewAllocation(){return isAdmin()}
+function isViewer(){return role()==="Viewer"}
+function profileRegionalScopes(){
+ return Array.isArray(profile?.regional_managers)&&profile.regional_managers.length
+  ?profile.regional_managers:(profile?.regional_manager?[profile.regional_manager]:[]);
+}
+function profileAreaScopes(){
+ return Array.isArray(profile?.area_managers)&&profile.area_managers.length
+  ?profile.area_managers:(profile?.area_manager?[profile.area_manager]:[]);
+}
 function inScope(s){
- if(["Admin","OEC"].includes(role()))return true;
- const rms=Array.isArray(profile.regional_managers)&&profile.regional_managers.length?profile.regional_managers:(profile.regional_manager?[profile.regional_manager]:[]);
- const ams=Array.isArray(profile.area_managers)&&profile.area_managers.length?profile.area_managers:(profile.area_manager?[profile.area_manager]:[]);
- if(role()==="Regional Manager")return rms.length>0 && rms.includes(s.regional_manager);
- if(role()==="Area Manager")return ams.length>0 && ams.includes(s.area_manager) && (!rms.length||rms.includes(s.regional_manager));
- if(role()==="Viewer")return (rms.length>0||ams.length>0) && (!rms.length||rms.includes(s.regional_manager)) && (!ams.length||ams.includes(s.area_manager));
+ if(canViewAllStores())return true;
+ const rms=profileRegionalScopes(),ams=profileAreaScopes();
+ if(role()==="Regional Manager")return rms.length>0&&rms.includes(s.regional_manager);
+ if(role()==="Area Manager")return ams.length>0&&ams.includes(s.area_manager)&&(!rms.length||rms.includes(s.regional_manager));
+ if(role()==="Viewer")return (rms.length>0||ams.length>0)&&(!rms.length||rms.includes(s.regional_manager))&&(!ams.length||ams.includes(s.area_manager));
  return false;
 }
 function activateTab(tab){
- if(["usersView","allocationView"].includes(tab)&&!isAdmin()){tab="dashboardView";msg("authMessage","This section is available to Admin users only.");}
+ if(tab==="usersView"&&!canManageUsers()){tab="dashboardView";msg("authMessage","User Management is available to Admin users only.");}
+ if(tab==="allocationView"&&!canViewAllocation()){tab="dashboardView";msg("authMessage","Store Allocation is available to Admin users only.");}
+ if(tab==="formView"&&!canAssess()){tab="dashboardView";msg("authMessage","Your access level is read-only. You cannot submit assessments.");}
  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
  ["dashboardView","formView","usersView","allocationView"].forEach(id=>$(id).classList.toggle("hidden",id!==tab));
 }
@@ -102,26 +115,77 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>activateTab(b.dataset
 function renderQuestions(){let out="",last="";for(const q of QUESTIONS){if(q.section!==last){out+=`<div class="sectiontitle">${esc(q.section)}</div>`;last=q.section}let input=q.type==="rating"?`<select id="q${q.n}"><option value="">Select response</option>${RATING.map(x=>`<option>${esc(x)}</option>`).join("")}</select>`:q.type==="multi"?`<div class="grid">${MULTI.map(x=>`<label style="font-weight:500"><input type="checkbox" name="q${q.n}" value="${esc(x)}" style="width:auto"> ${esc(x)}</label>`).join("")}</div>`:q.type==="date"?`<input id="q${q.n}" type="date">`:q.type==="long"?`<textarea id="q${q.n}" rows="3" placeholder="Enter observations / evidence..."></textarea>`:`<input id="q${q.n}" placeholder="Enter response">`;out+=`<div class="question"><label><span class="qnum">${q.n}.</span>${esc(q.q)}</label>${input}</div>`} $("questionContainer").innerHTML=out}
 function readAnswers(){return QUESTIONS.map(q=>({question_no:q.n,section:q.section,question_text:q.q,answer:q.type==="multi"?[...document.querySelectorAll(`input[name="q${q.n}"]:checked`)].map(x=>x.value).join(", "):($("q"+q.n)?.value||"")}))}
 async function init(){const {data:{session}}=await db.auth.getSession();if(!session){$("authPanel").classList.remove("hidden");$("appPanel").classList.add("hidden");$("logoutBtn").classList.add("hidden");return}user=session.user;const {data:p,error}=await db.from("profiles").select("*").eq("id",user.id).single();if(error){msg("authMessage","Profile not found. Run the updated SQL setup first: "+error.message);return}profile=p;$("authPanel").classList.add("hidden");$("appPanel").classList.remove("hidden");$("logoutBtn").classList.remove("hidden");$("rolePill").textContent=role().toUpperCase();$("userRoleBadge").textContent=role();$("welcomeTitle").textContent="Diagnostic Dashboard";$("scopeLabel").textContent=profile.full_name?`Welcome, ${profile.full_name} · Your assigned store network`:"Your assigned store network";$("assessedBy").value=profile.full_name||user.email;
-$("formTab").classList.toggle("hidden",!canAssess());$("usersTab").classList.toggle("hidden",!isAdmin());$("allocationTab").classList.toggle("hidden",!isAdmin());
-await loadStores();await loadAssessments();if(isAdmin())await loadUsers();
- if(role()==="Viewer"&&!(profile.regional_managers?.length||profile.area_managers?.length||profile.regional_manager||profile.area_manager)){
+$("formTab").classList.toggle("hidden",!canAssess());$("usersTab").classList.toggle("hidden",!canManageUsers());$("allocationTab").classList.toggle("hidden",!canViewAllocation());
+await loadStores();await loadAssessments();if(canManageUsers())await loadUsers();
+ if(isViewer()&&!profileRegionalScopes().length&&!profileAreaScopes().length){
   $("scopeLabel").textContent="No store scope assigned. Contact your administrator to receive Regional Manager and/or Area Manager access.";
  }
  activateTab("dashboardView")}
 $("loginBtn").onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){msg("authMessage",error.message);return}await init()};
 $("logoutBtn").onclick=async()=>{await db.auth.signOut();user=null;profile=null;$("appPanel").classList.add("hidden");$("authPanel").classList.remove("hidden");$("logoutBtn").classList.add("hidden");$("password").value=""};
-async function loadStores(){let {data,error}=await db.from("store_master").select("*").order("store_code");if(error){console.error(error);return}stores=(data||[]).filter(inScope);populateHierarchy()}
+async function loadStores(){let {data,error}=await db.from("store_master").select("*").order("store_code");if(error){console.error(error);msg("authMessage","Could not load stores: "+error.message);return}allStoreCache=data||[];stores=allStoreCache.filter(inScope);populateHierarchy()}
 function unique(arr){return [...new Set(arr.filter(Boolean))].sort((a,b)=>a.localeCompare(b))}
 function fillSelect(el,items,placeholder){el.innerHTML=items.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");}
-function populateHierarchy(){const rms=unique(stores.map(s=>s.regional_manager));fillSelect($("regionalSelect"),rms);fillSelect($("newRegional"),rms);fillSelect($("areaSelect"),[]);fillSelect($("storeSelect"),[]);fillSelect($("newArea"),unique(stores.map(s=>s.area_manager)));if(profile.regional_manager&&role()==="Regional Manager"){$("regionalSelect").innerHTML=`<option selected value="${esc(profile.regional_manager)}">${esc(profile.regional_manager)}</option>`;$("regionalSelect").disabled=true}
-if(profile.area_manager&&role()==="Area Manager"){$("areaSelect").innerHTML=`<option selected value="${esc(profile.area_manager)}">${esc(profile.area_manager)}</option>`;$("areaSelect").disabled=true}
-updateAreas();updateStoreOptions();populateAllocationFilters()}
-function updateAreas(){let selected=vals($("regionalSelect"));let areas=unique(stores.filter(s=>!selected.length||selected.includes(s.regional_manager)).map(s=>s.area_manager));fillSelect($("areaSelect"),areas);if(profile.area_manager&&role()==="Area Manager"){$("areaSelect").innerHTML=`<option selected value="${esc(profile.area_manager)}">${esc(profile.area_manager)}</option>`;$("areaSelect").disabled=true}}
-function updateStoreOptions(){let rms=vals($("regionalSelect")),ams=vals($("areaSelect"));let matches=stores.filter(s=>(!rms.length||rms.includes(s.regional_manager))&&(!ams.length||ams.includes(s.area_manager)));fillSelect($("storeSelect"),matches.map(s=>s.store_code));[...$("storeSelect").options].forEach(o=>{const s=matches.find(x=>x.store_code===o.value);o.textContent=`${s.store_code} · ${s.store_name}`});if(profile.area_manager&&role()==="Area Manager")$("storeSelect").disabled=false;updateStorePreview()}
+function populateHierarchy(){
+ const rms=unique(stores.map(s=>s.regional_manager));
+ fillSelect($("regionalSelect"),rms);
+ fillSelect($("newRegional"),unique((allStoreCache||stores).map(s=>s.regional_manager)));
+ fillSelect($("areaSelect"),[]);
+ fillSelect($("storeSelect"),[]);
+ fillSelect($("newArea"),unique((allStoreCache||stores).map(s=>s.area_manager)));
+ if(role()==="Regional Manager"){
+  $("regionalSelect").innerHTML=profileRegionalScopes().map(x=>`<option selected value="${esc(x)}">${esc(x)}</option>`).join("");
+  $("regionalSelect").disabled=true;
+ }
+ if(role()==="Area Manager"){
+  $("areaSelect").innerHTML=profileAreaScopes().map(x=>`<option selected value="${esc(x)}">${esc(x)}</option>`).join("");
+  $("areaSelect").disabled=true;
+ }
+ updateAreas();updateStoreOptions();
+ if(isAdmin())populateAllocationFilters();
+}
+let allStoreCache=[];
+function updateAreas(){
+ const selected=vals($("regionalSelect"));
+ const areas=unique(stores.filter(s=>!selected.length||selected.includes(s.regional_manager)).map(s=>s.area_manager));
+ fillSelect($("areaSelect"),areas);
+ if(role()==="Area Manager"){
+  $("areaSelect").innerHTML=profileAreaScopes().filter(x=>areas.includes(x)).map(x=>`<option selected value="${esc(x)}">${esc(x)}</option>`).join("");
+  $("areaSelect").disabled=true;
+ }
+}
+function updateStoreOptions(){
+ const rms=vals($("regionalSelect")),ams=vals($("areaSelect"));
+ const matches=stores.filter(s=>(!rms.length||rms.includes(s.regional_manager))&&(!ams.length||ams.includes(s.area_manager)));
+ fillSelect($("storeSelect"),matches.map(s=>s.store_code));
+ [...$("storeSelect").options].forEach(o=>{const st=matches.find(x=>x.store_code===o.value);if(st)o.textContent=`${st.store_code} · ${st.store_name}`});
+ updateStorePreview();
+}
 function selectedStores(){return vals($("storeSelect")).map(code=>stores.find(s=>s.store_code===code)).filter(Boolean)}
 function updateStorePreview(){let ss=selectedStores();$("storeNames").value=ss.map(s=>s.store_name).join("; ");$("storeRegions").value=unique(ss.map(s=>s.region)).join("; ");$("selectionSummary").textContent=ss.length?`${ss.length} store(s) selected. One assessment record will be created for each selected store.`:"Select one or more stores to continue."}
-$("regionalSelect").onchange=()=>{updateAreas();updateStoreOptions()};$("areaSelect").onchange=updateStoreOptions;$("storeSelect").onchange=updateStorePreview;
-$("newRegional").onchange=()=>{const rms=vals($("newRegional"));let areas=unique(stores.filter(s=>!rms.length||rms.includes(s.regional_manager)).map(s=>s.area_manager));fillSelect($("newArea"),areas);$("newArea").insertAdjacentHTML("afterbegin",`<option value="">— Not assigned —</option>`)};
+$("regionalSelect").onchange=()=>{updateAreas();updateStoreOptions()};
+$("areaSelect").onchange=updateStoreOptions;
+$("storeSelect").onchange=updateStorePreview;
+
+function setAllOptions(id,selected=true){
+ const el=$(id);[...el.options].forEach(o=>o.selected=selected);
+ el.dispatchEvent(new Event("change",{bubbles:true}));
+}
+$("selectAllRegional").onclick=()=>{if(!$("regionalSelect").disabled)setAllOptions("regionalSelect")};
+$("clearRegional").onclick=()=>{if(!$("regionalSelect").disabled)setAllOptions("regionalSelect",false)};
+$("selectAllArea").onclick=()=>{if(!$("areaSelect").disabled)setAllOptions("areaSelect")};
+$("clearArea").onclick=()=>{if(!$("areaSelect").disabled)setAllOptions("areaSelect",false)};
+$("selectAllNewRegional").onclick=()=>setAllOptions("newRegional");
+$("clearNewRegional").onclick=()=>setAllOptions("newRegional",false);
+$("selectAllNewArea").onclick=()=>setAllOptions("newArea");
+$("clearNewArea").onclick=()=>setAllOptions("newArea",false);
+$("newRegional").onchange=()=>{
+ const selected=vals($("newRegional"));
+ const areaOptions=unique((allStoreCache||stores).filter(s=>!selected.length||selected.includes(s.regional_manager)).map(s=>s.area_manager));
+ const previous=vals($("newArea"));
+ fillSelect($("newArea"),areaOptions);
+ [...$("newArea").options].forEach(o=>o.selected=previous.includes(o.value));
+};
 $("submitAssessment").onclick=async()=>{const selected=selectedStores();if(!selected.length){msg("formMessage","Select at least one store.");return}if(!$("assessmentDate").value){msg("formMessage","Assessment date is required.");return}const answers=readAnswers();$("submitAssessment").disabled=true;let completed=0;for(const s of selected){const {data:a,error}=await db.from("assessments").insert({user_id:user.id,store_code:s.store_code,store_name:s.store_name,region:s.region,regional_manager:s.regional_manager,area_manager:s.area_manager,assessment_date:$("assessmentDate").value,assessed_by:$("assessedBy").value}).select().single();if(error){msg("formMessage",`Could not save ${s.store_code}: ${error.message}`);break}const rows=answers.map(x=>({...x,assessment_id:a.id}));const {error:ae}=await db.from("assessment_answers").insert(rows);if(ae){msg("formMessage",`Assessment ${s.store_code} created but answer save failed: ${ae.message}`);break}completed++}
 $("submitAssessment").disabled=false;if(completed===selected.length){msg("formMessage",`${completed} assessment(s) submitted successfully.`,true);await loadAssessments();activateTab("dashboardView")}};
 $("clearForm").onclick=()=>{document.querySelectorAll("#formView input:not([readonly]),#formView textarea,#formView select").forEach(e=>{if(e.type==="checkbox")e.checked=false;else if(e.multiple)[...e.options].forEach(o=>o.selected=false);else e.value=""});updateStorePreview()};
@@ -134,38 +198,52 @@ renderAssessmentRows()}
 function renderAssessmentRows(){const search=$("searchBox").value.toLowerCase(),filter=$("severityFilter").value;let rows=assessments.filter(a=>(`${a.store_code} ${a.store_name}`.toLowerCase().includes(search))).filter(a=>!filter||(answerMap[a.id]||[]).some(x=>x.answer===filter));$("assessmentRows").innerHTML=rows.map(a=>{let ans=answerMap[a.id]||[],issues=ans.filter(x=>["Critical issue","Major issue","Minor issue"].includes(x.answer)).length;return `<tr><td><b>${esc(a.store_code)}</b><br>${esc(a.store_name)}</td><td>${esc(a.region||"—")}</td><td>${esc(a.assessment_date)}</td><td>${esc(a.assessed_by||"—")}</td><td>${ans.length}/83</td><td><span class="badge">${issues}</span></td><td><button class="secondary" onclick="viewAssessment('${a.id}')">View</button></td></tr>`}).join("")||`<tr><td colspan="7">No assessments found.</td></tr>`}
 window.viewAssessment=async id=>{let a=assessments.find(x=>x.id===id);const {data,error}=await db.from("assessment_answers").select("*").eq("assessment_id",id).order("question_no");if(error){alert(error.message);return}$("detailContent").innerHTML=`<p><b>${esc(a.store_code)} · ${esc(a.store_name)}</b> — ${esc(a.assessment_date)} · ${esc(a.assessed_by)}</p><div class="tablewrap"><table><thead><tr><th>#</th><th>Section / Question</th><th>Answer</th></tr></thead><tbody>${data.map(x=>`<tr><td>${x.question_no}</td><td><b>${esc(x.section)}</b><br>${esc(x.question_text)}</td><td>${esc(x.answer)}</td></tr>`).join("")}</tbody></table></div>`;$("detailPanel").classList.remove("hidden");$("detailPanel").scrollIntoView({behavior:"smooth"})};
 $("closeDetail").onclick=()=>$("detailPanel").classList.add("hidden");$("refreshBtn").onclick=async()=>{await loadStores();await loadAssessments()};$("searchBox").oninput=renderAssessmentRows;$("severityFilter").onchange=renderAssessmentRows;
-async function loadUsers(){const {data,error}=await db.from("profiles").select("id,email,full_name,role,regional_manager,area_manager,regional_managers,area_managers,created_at").order("created_at",{ascending:false});if(error){console.error(error);return}let ids=data.map(x=>x.id);$("userRows").innerHTML=data.map(p=>{const rms=p.regional_managers?.length?p.regional_managers:(p.regional_manager?[p.regional_manager]:[]);const ams=p.area_managers?.length?p.area_managers:(p.area_manager?[p.area_manager]:[]);return `<tr><td>${esc(p.full_name)}</td><td>${esc(p.email||p.id)}</td><td><span class="badge">${esc(p.role)}</span></td><td>${esc(rms.join(", ")||"—")}</td><td>${esc(ams.join(", ")||"—")}</td><td>${p.created_at?new Date(p.created_at).toLocaleDateString():"—"}</td></tr>`}).join("")}
-function selectedValues(id){return [...$(id).selectedOptions].map(o=>o.value).filter(Boolean)}
-function selectAllOptions(id,selected=true){[...$(id).options].forEach(o=>o.selected=selected);$(id).dispatchEvent(new Event("change",{bubbles:true}))}
-$("selectAllNewRegional").onclick=()=>selectAllOptions("newRegional");
-$("clearNewRegional").onclick=()=>selectAllOptions("newRegional",false);
-$("selectAllNewArea").onclick=()=>selectAllOptions("newArea");
-$("clearNewArea").onclick=()=>selectAllOptions("newArea",false);
-$("selectAllRegional").onclick=()=>{if(!$("regionalSelect").disabled){selectAllOptions("regionalSelect");updateAreas();updateStoreOptions();}};
-$("clearRegional").onclick=()=>{if(!$("regionalSelect").disabled){selectAllOptions("regionalSelect",false);updateAreas();updateStoreOptions();}};
-$("selectAllArea").onclick=()=>{if(!$("areaSelect").disabled){selectAllOptions("areaSelect");updateStoreOptions();}};
-$("clearArea").onclick=()=>{if(!$("areaSelect").disabled){selectAllOptions("areaSelect",false);updateStoreOptions();}};
+async function loadUsers(){
+ if(!canManageUsers())return;
+ const {data,error}=await db.from("profiles").select("id,email,full_name,role,regional_manager,area_manager,regional_managers,area_managers,created_at").order("created_at",{ascending:false});
+ if(error){console.error(error);msg("userMessage","Could not load users: "+error.message);return}
+ $("userRows").innerHTML=(data||[]).map(p=>{
+  const rms=p.regional_managers?.length?p.regional_managers:(p.regional_manager?[p.regional_manager]:[]);
+  const ams=p.area_managers?.length?p.area_managers:(p.area_manager?[p.area_manager]:[]);
+  return `<tr><td>${esc(p.full_name)}</td><td>${esc(p.email||p.id)}</td><td><span class="badge">${esc(p.role)}</span></td><td>${esc(rms.join(", ")||"—")}</td><td>${esc(ams.join(", ")||"—")}</td><td>${p.created_at?new Date(p.created_at).toLocaleDateString():"—"}</td></tr>`;
+ }).join("");
+}
 $("createUserBtn").onclick=async()=>{
- const rms=selectedValues("newRegional"),ams=selectedValues("newArea");
- const body={email:$("newEmail").value.trim(),password:$("newPassword").value,full_name:$("newFullName").value.trim(),role:$("newRole").value,regional_managers:rms,area_managers:ams,regional_manager:rms.length===1?rms[0]:null,area_manager:ams.length===1?ams[0]:null};
+ if(!canManageUsers()){msg("userMessage","Only Admin can create accounts.");return}
+ const regional_managers=vals($("newRegional")),area_managers=vals($("newArea"));
+ const body={
+  email:$("newEmail").value.trim(),password:$("newPassword").value,
+  full_name:$("newFullName").value.trim(),role:$("newRole").value,
+  regional_managers,area_managers,
+  regional_manager:regional_managers.length===1?regional_managers[0]:null,
+  area_manager:area_managers.length===1?area_managers[0]:null
+ };
  if(!body.email||!body.password||!body.full_name){msg("userMessage","Name, email and temporary password are required.");return}
  if(body.password.length<8){msg("userMessage","Password must be at least 8 characters.");return}
- if(["Regional Manager","Area Manager","Viewer"].includes(body.role)&&!rms.length&&!ams.length){msg("userMessage","Assign at least one Regional Manager and/or Area Manager.");return}
+ if(["Regional Manager","Area Manager","Viewer"].includes(body.role)&&!regional_managers.length&&!area_managers.length){msg("userMessage","Assign at least one Regional Manager and/or Area Manager scope for this role.");return}
  $("createUserBtn").disabled=true;msg("userMessage","Creating account…");
  try{
-   const {data:{session},error:sessionError}=await db.auth.getSession();
-   if(sessionError||!session)throw new Error("Your session has expired. Sign out and sign in again.");
-   const response=await fetch(`${SUPABASE_URL}/functions/v1/admin-create-user`,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${session.access_token}`},body:JSON.stringify(body)});
-   const raw=await response.text();let result={};try{result=raw?JSON.parse(raw):{}}catch{result={error:raw||"The Edge Function returned an unreadable response."}}
-   if(!response.ok||result.error)throw new Error(result.error||`Edge Function request failed (HTTP ${response.status}).`);
-   msg("userMessage",`Account created for ${body.email}. Share the temporary password securely.`,true);
-   ["newEmail","newPassword","newFullName"].forEach(id=>$(id).value="");await loadUsers();
- }catch(err){console.error("admin-create-user failed:",err);msg("userMessage",`Could not create account: ${err?.message||String(err)}. Check that admin-create-user is deployed and its Supabase secrets are set.`)}
- finally{$("createUserBtn").disabled=false}
+  const {data:{session},error:sessionError}=await db.auth.getSession();
+  if(sessionError||!session)throw new Error("Your login session has expired. Sign out and sign in again.");
+  const response=await fetch(`${SUPABASE_URL}/functions/v1/admin-create-user`,{
+   method:"POST",
+   headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${session.access_token}`},
+   body:JSON.stringify(body)
+  });
+  const raw=await response.text();let result={};
+  try{result=raw?JSON.parse(raw):{}}catch{result={error:raw||"Unrecognized Edge Function response"}}
+  if(!response.ok||result.error)throw new Error(result.error||`Edge Function returned HTTP ${response.status}`);
+  msg("userMessage",`Account created for ${body.email}. Share the temporary password securely.`,true);
+  ["newEmail","newPassword","newFullName"].forEach(id=>$(id).value="");
+  await loadUsers();
+ }catch(err){
+  console.error("admin-create-user failed:",err);
+  msg("userMessage",`Could not create account: ${err?.message||String(err)}. Verify that admin-create-user is deployed and its secrets are configured.`);
+ }finally{$("createUserBtn").disabled=false}
 };
 $("reloadUsers").onclick=loadUsers;
-async function populateAllocationFilters(){if(!isAdmin())return;let regs=unique(stores.map(s=>s.region)),sts=unique(stores.map(s=>s.status));$("allocationRegion").innerHTML='<option value="">All regions</option>'+regs.map(x=>`<option>${esc(x)}</option>`).join("");$("allocationStatus").innerHTML='<option value="">All statuses</option>'+sts.map(x=>`<option>${esc(x)}</option>`).join("");$("allocationStats").innerHTML=[["Current stores",stores.length],["Area managers",unique(stores.map(s=>s.area_manager)).length],["Regional managers",unique(stores.map(s=>s.regional_manager)).length],["Regions",regs.length]].map(([l,n])=>`<div class="metric"><span class="label">${l}</span><strong>${n}</strong></div>`).join("");renderAllocation()}
-function renderAllocation(){let q=$("allocationSearch").value.toLowerCase(),reg=$("allocationRegion").value,st=$("allocationStatus").value;let rows=stores.filter(s=>(`${s.store_code} ${s.store_name} ${s.area_manager} ${s.regional_manager}`.toLowerCase().includes(q))&&(!reg||s.region===reg)&&(!st||s.status===st));$("allocationRows").innerHTML=rows.map(s=>`<tr><td>${esc(s.store_code)}</td><td>${esc(s.store_name)}</td><td>${esc(s.status)}</td><td>${esc(s.area_manager)}</td><td>${esc(s.regional_manager)}</td><td>${esc(s.region)}</td></tr>`).join("")}
+async function populateAllocationFilters(){if(!isAdmin())return;let source=allStoreCache.length?allStoreCache:stores;let regs=unique(source.map(s=>s.region)),sts=unique(source.map(s=>s.status));$("allocationRegion").innerHTML='<option value="">All regions</option>'+regs.map(x=>`<option>${esc(x)}</option>`).join("");$("allocationStatus").innerHTML='<option value="">All statuses</option>'+sts.map(x=>`<option>${esc(x)}</option>`).join("");$("allocationStats").innerHTML=[["Current stores",source.length],["Area managers",unique(source.map(s=>s.area_manager)).length],["Regional managers",unique(source.map(s=>s.regional_manager)).length],["Regions",regs.length]].map(([l,n])=>`<div class="metric"><span class="label">${l}</span><strong>${n}</strong></div>`).join("");renderAllocation()}
+function renderAllocation(){let q=$("allocationSearch").value.toLowerCase(),reg=$("allocationRegion").value,st=$("allocationStatus").value;let rows=(allStoreCache.length?allStoreCache:stores).filter(s=>(`${s.store_code} ${s.store_name} ${s.area_manager} ${s.regional_manager}`.toLowerCase().includes(q))&&(!reg||s.region===reg)&&(!st||s.status===st));$("allocationRows").innerHTML=rows.map(s=>`<tr><td>${esc(s.store_code)}</td><td>${esc(s.store_name)}</td><td>${esc(s.status)}</td><td>${esc(s.area_manager)}</td><td>${esc(s.regional_manager)}</td><td>${esc(s.region)}</td></tr>`).join("")}
 $("allocationSearch").oninput=renderAllocation;$("allocationRegion").onchange=renderAllocation;$("allocationStatus").onchange=renderAllocation;
 renderQuestions();$("assessmentDate").value=new Date().toISOString().slice(0,10);init();
 </script></body></html>
